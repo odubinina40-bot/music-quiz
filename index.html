@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Аудио-тренажер Сольфеджио 🎹</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            color: #333;
+        }
+        .quiz-container {
+            background: white;
+            padding: 30px;
+            border-radius: 24px;
+            box-shadow: 0 15px 35px rgba(0,0,0,0.2);
+            width: 90%;
+            max-width: 450px;
+            text-align: center;
+        }
+        h1 { color: #4a148c; margin-top: 0; font-size: 24px; }
+        .audio-btn {
+            background: #ff758c;
+            color: white;
+            border: none;
+            padding: 16px 32px;
+            font-size: 18px;
+            font-weight: bold;
+            border-radius: 50px;
+            cursor: pointer;
+            margin: 20px 0;
+            box-shadow: 0 5px 15px rgba(255, 117, 140, 0.4);
+            transition: all 0.2s ease;
+        }
+        .audio-btn:hover { background: #ff5e7e; transform: scale(1.05); }
+        .audio-btn:active { transform: scale(0.95); }
+        .options-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 20px 0; }
+        .btn {
+            background: #f3f0f7;
+            border: 2px solid #e1dbe9;
+            padding: 14px;
+            font-size: 15px;
+            border-radius: 14px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            font-weight: 600;
+            color: #555;
+        }
+        .btn:hover { background: #e8e1f2; }
+        .correct { background: #2ecc71 !important; color: white; border-color: #2ecc71; }
+        .wrong { background: #e74c3c !important; color: white; border-color: #e74c3c; }
+        .status { font-size: 14px; color: #888; font-weight: bold; }
+        .hidden { display: none; }
+        .main-btn { background: #764ba2; color: white; border: none; width: 100%; }
+        .main-btn:hover { background: #5c3684; }
+    </style>
+</head>
+<body>
+
+<div class="quiz-container">
+    <h1>Аудио-Сольфеджио 🎹</h1>
+    
+    <div id="start-box">
+        <p>Привет! Нажимай кнопку, слушай аккорды и интервалы, и угадывай их на слух.</p>
+        <button class="btn main-btn" onclick="startQuiz()">Начать тренировку</button>
+    </div>
+
+    <div id="quiz-box" class="hidden">
+        <button class="audio-btn" onclick="playCurrentSound()">▶️ Послушать звук</button>
+        <div class="options-grid" id="options-box"></div>
+        <div class="status" id="status-text">Вопрос 1</div>
+    </div>
+
+    <div id="result-box" class="hidden">
+        <h2>Отличная работа! 🎉</h2>
+        <p id="final-score-text" style="font-size: 18px; font-weight: bold;"></p>
+        <button class="btn main-btn" onclick="restartQuiz()">Заново</button>
+    </div>
+</div>
+
+<script>
+    // Веб-синтезатор звука
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+    function playTone(freq, startTime, duration) {
+        const osc = audioCtx.createOscillator();
+        const gainNode = audioCtx.createGain();
+        
+        osc.type = 'triangle'; // Мягкий звук, похожий на флейту/электропиано
+        osc.frequency.value = freq;
+        
+        gainNode.gain.setValueAtTime(0.3, startTime);
+        // Плавное затухание звука, чтобы не щелкало
+        gainNode.gain.exponentialRampToValueAtTime(0.001, startTime + duration);
+        
+        osc.connect(gainNode);
+        gainNode.connect(audioCtx.destination);
+        
+        osc.start(startTime);
+        osc.stop(startTime + duration);
+    }
+
+    function playChord(frequencies) {
+        if (audioCtx.state === 'suspended') {
+            audioCtx.resume();
+        }
+        const now = audioCtx.currentTime;
+        frequencies.forEach(freq => {
+            playTone(freq, now, 1.5); // Звучит 1.5 секунды
+        });
+    }
+
+    // Базовая частота ноты До первой октавы (C4) = 261.63 Гц
+    // Наш список вопросов (частоты нот подобраны по полутонам)
+    const quizData = [
+        {
+            name: "Малая терция (м.3)",
+            freqs: [261.63, 311.13], // До + Ми-бемоль
+            options: ["Большая терция", "Малая терция", "Чистая кварта", "Тритон"]
+        },
+        {
+            name: "Чистая квинта (ч.5)",
+            freqs: [261.63, 392.00], // До + Соль
+            options: ["Чистая кварта", "Чистая квинта", "Малая секста", "Октава"]
+        },
+        {
+            name: "Мажорное трезвучие ($B_5^3$)",
+            freqs: [261.63, 329.63, 392.00], // До + Ми + Соль
+            options: ["Минорное трезвучие", "Мажорное трезвучие", "Увеличенное трезвучие", "Уменьшенное трезвучие"]
+        },
+        {
+            name: "Минорное трезвучие ($M_5^3$)",
+            freqs: [261.63, 311.13, 392.00], // До + Ми-бемоль + Соль
+            options: ["Мажорное трезвучие", "Минорное трезвучие", "Малый мажорный септаккорд", "Тритон"]
+        }
+    ];
+
+    let currentQuestionIndex = 0;
+    let score = 0;
+
+    function startQuiz() {
+        document.getElementById("start-box").classList.add("hidden");
+        document.getElementById("quiz-box").classList.remove("hidden");
+        loadQuestion();
+    }
+
+    function loadQuestion() {
+        const currentQuestion = quizData[currentQuestionIndex];
+        document.getElementById("status-text").innerText = `Вопрос ${currentQuestionIndex + 1} из ${quizData.length}`;
+        
+        const optionsBox = document.getElementById("options-box");
+        optionsBox.innerHTML = "";
+
+        currentQuestion.options.forEach(option => {
+            const button = document.createElement("button");
+            button.className = "btn";
+            button.innerText = option;
+            button.onclick = () => checkAnswer(option, button);
+            optionsBox.appendChild(button);
+        });
+
+        // Автоматически играем звук при переходе на новый вопрос
+        setTimeout(() => playCurrentSound(), 300);
+    }
+
+    function playCurrentSound() {
+        const currentQuestion = quizData[currentQuestionIndex];
+        playChord(currentQuestion.freqs);
+    }
+
+    function checkAnswer(selectedOption, clickedButton) {
+        const currentQuestion = quizData[currentQuestionIndex];
+        const buttons = document.querySelectorAll("#options-box .btn");
+        
+        buttons.forEach(btn => btn.disabled = true);
+
+        if (selectedOption === currentQuestion.name) {
+            clickedButton.classList.add("correct");
+            score++;
+        } else {
+            clickedButton.classList.add("wrong");
+            // Ищем и подсвечиваем правильный ответ
+            buttons.forEach(btn => {
+                if (btn.innerText === currentQuestion.name) btn.classList.add("correct");
+            });
+        }
+
+        setTimeout(() => {
+            currentQuestionIndex++;
+            if (currentQuestionIndex < quizData.length) {
+                loadQuestion();
+            } else {
+                showResults();
+            }
+        }, 1800);
+    }
+
+    function showResults() {
+        document.getElementById("quiz-box").classList.add("hidden");
+        document.getElementById("result-box").classList.remove("hidden");
+        document.getElementById("final-score-text").innerText = `Твой слух на высоте! Результат: ${score} из ${quizData.length}`;
+    }
+
+    function restartQuiz() {
+        currentQuestionIndex = 0;
+        score = 0;
+        document.getElementById("result-box").classList.add("hidden");
+        document.getElementById("quiz-box").classList.remove("hidden");
+        loadQuestion();
+    }
+</script>
+
+</body>
+</html>https://github.com/odubinina40-bot/music-quiz.git
